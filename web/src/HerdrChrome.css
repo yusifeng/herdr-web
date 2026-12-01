@@ -14,12 +14,14 @@
   --h-blocked: var(--st-blocked);
   --h-done: var(--st-done);
   --h-idle: var(--st-idle);
-  --h-sidebar-w: 268px;
 }
 
 .app[data-layout="herdr"] {
-  --sidebar-w: var(--h-sidebar-w);
   background: var(--h-canvas);
+}
+
+.app[data-layout="herdr"] .sidebar-resizer {
+  display: none;
 }
 
 .app[data-layout="herdr"] .sidebar {

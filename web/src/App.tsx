@@ -467,7 +467,8 @@ const SHARED_NAVIGATION_PREFS_KEY = "herdr.mobileWeb.sharedNavigation.v1";
 const LEGACY_DISPLAY_PREFS_KEY = "herdr.mobileWeb.displayPrefs.v1";
 const MOBILE_SIDEBAR_HISTORY_KEY = "herdrWebMobileSidebar";
 const MOBILE_DETAIL_HISTORY_KEY = "herdrWebMobileDetail";
-const DEFAULT_SIDEBAR_WIDTH = 268;
+const DEFAULT_SIDEBAR_WIDTH = 320;
+const HERDR_SIDEBAR_WIDTH = 268;
 const MIN_SIDEBAR_WIDTH = 260;
 const MAX_SIDEBAR_WIDTH = 560;
 const DEFAULT_NOTES_PANEL_WIDTH = 560;
@@ -3841,7 +3842,7 @@ function AppContent({ commandDrafts }: { commandDrafts: ReturnType<typeof create
 
   const renderTerminal = !isCompactLayout || showDetail;
   const appStyle = {
-    "--sidebar-w": `${sidebarWidth}px`,
+    "--sidebar-w": `${herdrChrome ? HERDR_SIDEBAR_WIDTH : sidebarWidth}px`,
     "--notes-w": `${notesPanelWidth}px`,
     "--notes-list-w": `${notesListPaneWidth}px`,
     "--content-inset-top": `${contentInsetTopPx}px`,
