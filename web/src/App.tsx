@@ -48,6 +48,8 @@ import type {
 import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
 import { AgentIcon, agentIconKind } from "./AgentIcon";
+import { HerdrSidebar, readSidebarLayout } from "./HerdrSidebar";
+import "./HerdrSidebar.css";
 import {
   agentActivityKey,
   agentActivityTimestamps,
@@ -1076,6 +1078,7 @@ function AppContent({ commandDrafts }: { commandDrafts: ReturnType<typeof create
   const [resizingNotesPanel, setResizingNotesPanel] = useState(false);
   const [resizingNotesListPane, setResizingNotesListPane] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(initialPrefs.sidebarOpen);
+  const [sidebarLayout] = useState(readSidebarLayout);
   const [showDetail, setShowDetail] = useState(false);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [spaceReorderMode, setSpaceReorderMode] = useState<SpaceReorderMode | null>(null);
@@ -3871,85 +3874,131 @@ function AppContent({ commandDrafts }: { commandDrafts: ReturnType<typeof create
           controls[nextIndex]?.focus();
         }}
       >
-        <Switcher
-          bridgeViews={bridgeViews}
-          selectedBridgeId={selectedRuntime?.id ?? null}
-          hostScope={hostScope}
-          snapshot={snapshot}
-          loadState={loadState}
-          bridgeCanConnect={selectedRuntime?.canConnect ?? false}
-          bridgeError={selectedRuntime?.capabilityError ?? null}
-          bridgeLabel={selectedRuntime?.label ?? "No bridge"}
-          bridgeMode={selectedRuntime?.mode ?? "configured"}
-          capabilityState={selectedRuntime?.capabilityState ?? "idle"}
-          scope={scope}
-          sidebarView={sidebarView}
-          notesEnabled={notesEnabled}
-          notesStates={notesStates}
-          visibleNotes={visibleNotes}
-          selectedNote={selectedScopedNote}
-          agentActivityTransitions={agentActivityTransitions}
-          pinnedAgentKeys={pinnedAgentKeys}
-          agentPinnedOnly={agentPinnedOnly}
-          agentActiveOnly={agentActiveOnly}
-          agentFeaturesInTabs={agentFeaturesInTabs}
-          agentSort={agentSort}
-          agentGroup={agentGroup}
-          combineMatchingWorkspaceNames={combineMatchingWorkspaceNames}
-          collapsedSidebarGroupKeys={collapsedSidebarGroupKeys}
-          spaceGroup={spaceGroup}
-          spaceReorderMode={spaceReorderMode}
-          spaceReorderBusy={busy}
-          multiHostSpaceSelection={multiHostSpaceSelection}
-          activeSpace={activeSpace}
-          activeWorkspacesByBridgeId={activeWorkspacesByBridgeId}
-          selectedPane={selectedPane}
-          onHostScope={setHostScope}
-          onScope={setScope}
-          onSidebarView={setSidebarView}
-          onSelectNote={selectNote}
-          onCreateNote={() => void createDetachedBridgeNote()}
-          onAgentPinnedOnly={setAgentPinnedOnly}
-          onAgentActiveOnly={setAgentActiveOnly}
-          onAgentSort={setAgentSort}
-          onAgentGroup={setAgentGroup}
-          onToggleCollapsedGroup={toggleCollapsedSidebarGroup}
-          onSetCollapsedGroups={setVisibleSidebarGroupsCollapsed}
-          onSpaceGroup={setSpaceGroup}
-          onCancelSpaceReorder={cancelSpaceReorder}
-          onAnnounceSpaceReorder={announceSpaceReorder}
-          onReorderSpace={(bridgeId, workspaceId, beforeWorkspaceId, keepMode) =>
-            reorderSpace(bridgeId, workspaceId, beforeWorkspaceId, keepMode)
-          }
-          onSelectBridge={setSelectedBridgeId}
-          onSelectSpace={selectSpace}
-          onSelectTab={selectTab}
-          onSelectPane={openPane}
-          onRefresh={refreshNow}
-          onRefreshBridge={(bridgeId) => {
-            bridge.retryBridgeProbe(bridgeId);
-            const runtime = bridge.getRuntime(bridgeId);
-            if (runtime?.canConnect) {
-              void refreshBridgeSnapshot(runtime, true);
+        {sidebarLayout === "classic" ? (
+          <Switcher
+            bridgeViews={bridgeViews}
+            selectedBridgeId={selectedRuntime?.id ?? null}
+            hostScope={hostScope}
+            snapshot={snapshot}
+            loadState={loadState}
+            bridgeCanConnect={selectedRuntime?.canConnect ?? false}
+            bridgeError={selectedRuntime?.capabilityError ?? null}
+            bridgeLabel={selectedRuntime?.label ?? "No bridge"}
+            bridgeMode={selectedRuntime?.mode ?? "configured"}
+            capabilityState={selectedRuntime?.capabilityState ?? "idle"}
+            scope={scope}
+            sidebarView={sidebarView}
+            notesEnabled={notesEnabled}
+            notesStates={notesStates}
+            visibleNotes={visibleNotes}
+            selectedNote={selectedScopedNote}
+            agentActivityTransitions={agentActivityTransitions}
+            pinnedAgentKeys={pinnedAgentKeys}
+            agentPinnedOnly={agentPinnedOnly}
+            agentActiveOnly={agentActiveOnly}
+            agentFeaturesInTabs={agentFeaturesInTabs}
+            agentSort={agentSort}
+            agentGroup={agentGroup}
+            combineMatchingWorkspaceNames={combineMatchingWorkspaceNames}
+            collapsedSidebarGroupKeys={collapsedSidebarGroupKeys}
+            spaceGroup={spaceGroup}
+            spaceReorderMode={spaceReorderMode}
+            spaceReorderBusy={busy}
+            multiHostSpaceSelection={multiHostSpaceSelection}
+            activeSpace={activeSpace}
+            activeWorkspacesByBridgeId={activeWorkspacesByBridgeId}
+            selectedPane={selectedPane}
+            onHostScope={setHostScope}
+            onScope={setScope}
+            onSidebarView={setSidebarView}
+            onSelectNote={selectNote}
+            onCreateNote={() => void createDetachedBridgeNote()}
+            onAgentPinnedOnly={setAgentPinnedOnly}
+            onAgentActiveOnly={setAgentActiveOnly}
+            onAgentSort={setAgentSort}
+            onAgentGroup={setAgentGroup}
+            onToggleCollapsedGroup={toggleCollapsedSidebarGroup}
+            onSetCollapsedGroups={setVisibleSidebarGroupsCollapsed}
+            onSpaceGroup={setSpaceGroup}
+            onCancelSpaceReorder={cancelSpaceReorder}
+            onAnnounceSpaceReorder={announceSpaceReorder}
+            onReorderSpace={(bridgeId, workspaceId, beforeWorkspaceId, keepMode) =>
+              reorderSpace(bridgeId, workspaceId, beforeWorkspaceId, keepMode)
             }
-          }}
-          onBackendSettings={() => setBackendSettingsOpen(true)}
-          onCreateSpace={() =>
-            selectedRuntime && selectedCommands
-              ? void exec(
-                  selectedRuntime,
-                  () => selectedCommands.createWorkspace(activeSpace?.workspace_id),
-                  true,
-                )
-              : setError("Bridge is not ready")
-          }
-          onCreateTab={(bridgeId, workspaceId) =>
-            setLaunchTarget({ mode: "tab", workspaceId, bridgeId })
-          }
-          onScopedMenu={(kind, bridgeId, id, label, x, y, clearable, pinLabel) =>
-            setMenu({ kind, bridgeId, id, label, x, y, clearable, pinLabel })
-          }
-        />
+            onSelectBridge={setSelectedBridgeId}
+            onSelectSpace={selectSpace}
+            onSelectTab={selectTab}
+            onSelectPane={openPane}
+            onRefresh={refreshNow}
+            onRefreshBridge={(bridgeId) => {
+              bridge.retryBridgeProbe(bridgeId);
+              const runtime = bridge.getRuntime(bridgeId);
+              if (runtime?.canConnect) {
+                void refreshBridgeSnapshot(runtime, true);
+              }
+            }}
+            onBackendSettings={() => setBackendSettingsOpen(true)}
+            onCreateSpace={() =>
+              selectedRuntime && selectedCommands
+                ? void exec(
+                    selectedRuntime,
+                    () => selectedCommands.createWorkspace(activeSpace?.workspace_id),
+                    true,
+                  )
+                : setError("Bridge is not ready")
+            }
+            onCreateTab={(bridgeId, workspaceId) =>
+              setLaunchTarget({ mode: "tab", workspaceId, bridgeId })
+            }
+            onScopedMenu={(kind, bridgeId, id, label, x, y, clearable, pinLabel) =>
+              setMenu({ kind, bridgeId, id, label, x, y, clearable, pinLabel })
+            }
+          />
+        ) : (
+          <HerdrSidebar
+            snapshot={snapshot}
+            bridgeId={selectedRuntime?.id ?? null}
+            loadState={loadState}
+            activeSpace={activeSpace}
+            selectedPane={selectedPane}
+            agentActivityTransitions={agentActivityTransitions}
+            onSelectSpace={selectSpace}
+            onSelectPane={openPane}
+            onCreateSpace={() =>
+              selectedRuntime && selectedCommands
+                ? void exec(
+                    selectedRuntime,
+                    () => selectedCommands.createWorkspace(activeSpace?.workspace_id),
+                    true,
+                  )
+                : setError("Bridge is not ready")
+            }
+            onSpaceMenu={(bridgeId, workspace, x, y) =>
+              setMenu({
+                kind: "space",
+                bridgeId,
+                id: workspace.workspace_id,
+                label: workspace.label,
+                x,
+                y,
+                clearable: workspace.can_clear_name,
+              })
+            }
+            onAgentMenu={(bridgeId, pane, x, y) =>
+              setMenu({
+                kind: "pane",
+                bridgeId,
+                id: pane.pane_id,
+                label: paneTitle(pane),
+                x,
+                y,
+                pinLabel: "agent",
+              })
+            }
+            onSettings={() => setBackendSettingsOpen(true)}
+            onRefresh={refreshNow}
+          />
+        )}
         <div
           className="sidebar-resizer"
           role="separator"

@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- A sidebar laid out like the Herdr app: Spaces as colored letter tiles, then Agents grouped by
+  Blocked, Done, Working and Idle with each agent's space, task title and time since its last status
+  change. `?sidebar=classic` brings back the original sidebar.
+- A page can set the terminal palette through `window.__HW_TERM_THEME__`, loaded before the app.
+
+### Fixed
+
+- Terminal frames that Herdr paints with its fallback grey (#d2d2d2 on #2b2b2b) use the terminal's
+  own default colors, so a pane matches the theme around it.
+
 ## [0.6.2] - 2026-10-07
 
 ### Added
