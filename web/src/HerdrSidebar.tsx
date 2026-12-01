@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Plus, RefreshCw, Settings } from "lucide-react";
+import { Plus, Settings } from "lucide-react";
+import { SidebarGlyph, Spinner } from "./HerdrChrome";
 import { AgentIcon, agentIconKind } from "./AgentIcon";
 import { agentActivityKey } from "./agentActivity";
 import { useLongPress } from "./overlays";
@@ -20,13 +21,13 @@ export type HerdrSidebarGroup = {
 };
 
 const GROUP_ORDER: { status: AgentStatus; label: string }[] = [
-  { status: "blocked", label: "Blocked" },
+  { status: "blocked", label: "Needs you" },
   { status: "done", label: "Done" },
   { status: "working", label: "Working" },
   { status: "idle", label: "Idle" },
 ];
 
-const SPACE_COLORS = 8;
+const SPACE_COLORS = 6;
 
 export function isAgentPane(pane: PaneInfo) {
   return Boolean(pane.agent || pane.display_agent);
@@ -141,6 +142,20 @@ function SpaceItem({
   );
 }
 
+function AgentStatusMark({ status }: { status: AgentStatus }) {
+  if (status === "working") {
+    return (
+      <span className="hs-mark" data-status="working" aria-label="working">
+        <Spinner />
+      </span>
+    );
+  }
+  if (status === "blocked") {
+    return <span className="hs-needs">Needs you</span>;
+  }
+  return <span className="hs-mark" data-status={status === "done" ? "done" : "idle"} aria-label={status} />;
+}
+
 function AgentItem({
   entry,
   active,
@@ -163,6 +178,7 @@ function AgentItem({
       className="hs-agent"
       type="button"
       data-active={active}
+      data-idle={entry.pane.agent_status === "idle" || entry.pane.agent_status === "unknown"}
       title={[space, title].filter(Boolean).join(" · ")}
       {...press}
     >
@@ -174,7 +190,7 @@ function AgentItem({
         {title ? <span className="hs-agent-title"> · {title}</span> : null}
       </span>
       <span className="hs-agent-age">{relativeAge(entry.lastChangeAt, now)}</span>
-      <span className="hs-ring" data-status={entry.pane.agent_status} aria-label={entry.pane.agent_status} />
+      <AgentStatusMark status={entry.pane.agent_status} />
     </button>
   );
 }
@@ -192,7 +208,7 @@ export function HerdrSidebar({
   onSpaceMenu,
   onAgentMenu,
   onSettings,
-  onRefresh,
+  onToggleSidebar,
 }: {
   snapshot: Snapshot | null;
   bridgeId: BridgeId | null;
@@ -206,7 +222,7 @@ export function HerdrSidebar({
   onSpaceMenu: (bridgeId: BridgeId, workspace: WorkspaceInfo, x: number, y: number) => void;
   onAgentMenu: (bridgeId: BridgeId, pane: PaneInfo, x: number, y: number) => void;
   onSettings: () => void;
-  onRefresh: () => void;
+  onToggleSidebar: () => void;
 }) {
   const now = useNow(30_000);
   const groups = useMemo(
@@ -219,15 +235,8 @@ export function HerdrSidebar({
       <header className="hs-head">
         <img className="hs-logo" src="/herdr-logo.svg" alt="" aria-hidden="true" />
         <span className="hs-brand">Herdr</span>
-        <button
-          className="hs-icon"
-          type="button"
-          aria-label="Refresh"
-          title="Refresh"
-          data-spin={loadState === "loading" ? "" : undefined}
-          onClick={onRefresh}
-        >
-          <RefreshCw size={15} />
+        <button className="hs-icon" type="button" aria-label="Hide sidebar" title="Hide sidebar" onClick={onToggleSidebar}>
+          <SidebarGlyph />
         </button>
       </header>
 
@@ -235,7 +244,7 @@ export function HerdrSidebar({
         <div className="hs-section-head">
           <span>Spaces</span>
           <button className="hs-icon" type="button" aria-label="New space" title="New space" onClick={onCreateSpace}>
-            <Plus size={16} />
+            <Plus size={14} />
           </button>
         </div>
         <div className="hs-space-list">
@@ -286,7 +295,7 @@ export function HerdrSidebar({
 
       <footer className="hs-foot">
         <button className="hs-foot-item" type="button" onClick={onSettings}>
-          <Settings size={16} />
+          <Settings size={14} />
           Settings
         </button>
       </footer>

@@ -49,6 +49,8 @@ import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
 import { AgentIcon, agentIconKind } from "./AgentIcon";
 import { HerdrSidebar, readSidebarLayout } from "./HerdrSidebar";
+import { HerdrStatusBar, HerdrTabBar, PaneHeader } from "./HerdrChrome";
+import "./HerdrChrome.css";
 import "./HerdrSidebar.css";
 import {
   agentActivityKey,
@@ -1165,6 +1167,7 @@ function AppContent({ commandDrafts }: { commandDrafts: ReturnType<typeof create
   const [refitToken, setRefitToken] = useState(0);
   const [terminalFocusToken, setTerminalFocusToken] = useState(0);
   const isCompactLayout = useIsCompactLayout();
+  const herdrChrome = sidebarLayout === "herdr" && !isCompactLayout;
   const isTouchInput = useIsTouchInput();
   const showMobileKeyboardHideRefit = isNativeAndroid();
   const connectionRefs = useRef<Record<string, BridgeConnectionRef>>({});
@@ -3636,6 +3639,61 @@ function AppContent({ commandDrafts }: { commandDrafts: ReturnType<typeof create
     }
   }
 
+  const singleTerminal = (
+    <TerminalView
+      bridgeId={selectedRuntime?.id ?? ""}
+      pane={selectedPane}
+      connectionKey={selectedRuntime?.connectionKey ?? "disconnected"}
+      resumeToken={selectedRuntime?.resumeToken ?? 0}
+      httpUrl={selectedHttpUrl}
+      wsUrl={selectedWsUrl}
+      autoFocus={!isTouchInput}
+      scrollSensitivity={isTouchInput ? 2 : 0.4}
+      mobileControls={isTouchInput}
+      desktopCommandComposer={desktopCommandComposer}
+      desktopCommandEnterNewline={desktopCommandEnterNewline}
+      cursorBlink={!isTouchInput && terminalCursorBlink}
+      terminalFontSizePx={terminalFontSizePx}
+      terminalScreenReaderText={terminalScreenReaderText}
+      autoRenameUploadConflicts={autoRenameUploadConflicts}
+      mobileControlsScalePercent={mobileControlsScalePercent}
+      mobileTapTarget={mobileTerminalTapTarget}
+      mobileLongPressBehavior={mobileLongPressBehavior}
+      mobileTouchSelectionEndpointTimeoutMs={mobileTouchSelectionEndpointTimeoutMs}
+      mobileCommandExpandingInput={mobileCommandExpandingInput}
+      mobileCommandEnterNewline={mobileCommandEnterNewline}
+      mobileCommandFocusAfterSubmit={mobileCommandFocusAfterSubmit}
+      terminalInputTransport={terminalInputTransport}
+      terminalInputBatchDelayMs={terminalInputBatchDelayMs}
+      terminalOutputCoalesceMs={terminalOutputCoalesceMs}
+      refitToken={refitToken}
+      focusToken={terminalFocusToken}
+      accessibilityLabel={
+        selectedPane ? `Selected pane terminal: ${paneTitle(selectedPane)}` : "Terminal"
+      }
+      selected={Boolean(selectedPane)}
+    />
+  );
+
+  const renderPaneHeader = (pane: PaneInfo) => (
+    <PaneHeader
+      pane={pane}
+      canSplit={splitSupported}
+      onFocus={() => selectedRuntime && openPane(selectedRuntime.id, pane)}
+      onSplit={(direction) =>
+        selectedRuntime && setLaunchTarget({ mode: "split", pane, direction, bridgeId: selectedRuntime.id })
+      }
+      onClose={() =>
+        selectedRuntime &&
+        setDialog({ mode: "close", kind: "pane", bridgeId: selectedRuntime.id, id: pane.pane_id, label: paneTitle(pane), linkedWorkspaceLabels: [] })
+      }
+      onMenu={(x, y) =>
+        selectedRuntime &&
+        setMenu({ kind: "pane", bridgeId: selectedRuntime.id, id: pane.pane_id, label: paneTitle(pane), x, y, pinLabel: "agent" })
+      }
+    />
+  );
+
   const onMenuPick = (key: string) => {
     if (!menu) {
       return;
@@ -3805,6 +3863,7 @@ function AppContent({ commandDrafts }: { commandDrafts: ReturnType<typeof create
       className="app"
       style={appStyle}
       data-sidebar={sidebarOpen ? "open" : "closed"}
+      data-layout={herdrChrome ? "herdr" : "classic"}
       data-notes={notesPanelOpen && notesEnabled ? "open" : "closed"}
       data-resizing-sidebar={resizingSidebar ? "true" : "false"}
       data-resizing-notes={resizingNotesPanel ? "true" : "false"}
@@ -3996,7 +4055,7 @@ function AppContent({ commandDrafts }: { commandDrafts: ReturnType<typeof create
               })
             }
             onSettings={() => setBackendSettingsOpen(true)}
-            onRefresh={refreshNow}
+            onToggleSidebar={() => setSidebarOpen((open) => !open)}
           />
         )}
         <div
@@ -4066,138 +4125,168 @@ function AppContent({ commandDrafts }: { commandDrafts: ReturnType<typeof create
       </aside>
 
       <section className="stage" aria-label="Terminal">
-        <TabBar
-          snapshot={snapshot}
-          activeSpace={activeSpace}
-          selectedPane={selectedPane}
-          onSelectTab={(tabId) => selectedRuntime && selectTab(selectedRuntime.id, tabId)}
-          onCreateTab={(workspaceId) =>
-            selectedRuntime &&
-            setLaunchTarget({ mode: "tab", workspaceId, bridgeId: selectedRuntime.id })
-          }
-          onMenu={(kind, id, label, x, y, clearable) =>
-            selectedRuntime &&
-            setMenu({ kind, bridgeId: selectedRuntime.id, id, label, x, y, clearable })
-          }
-        />
-        <header className="stage-bar">
-          <button
-            className="icon-btn"
-            type="button"
-            aria-label={isCompactLayout ? "Back to switcher" : "Toggle sidebar"}
-            title={isCompactLayout ? "Back" : "Toggle sidebar"}
-            onClick={() => (isCompactLayout ? closeMobileDetail() : setSidebarOpen((open) => !open))}
-          >
-            {isCompactLayout ? <ChevronLeft size={20} /> : <PanelLeft size={18} />}
-          </button>
-          <div
-            className="stage-id"
-            role="button"
-            tabIndex={0}
-            aria-haspopup="menu"
-            aria-expanded={
-              menu?.kind === "pane" &&
-              menu.bridgeId === selectedRuntime?.id &&
-              menu.id === selectedPane?.pane_id
-                ? "true"
-                : "false"
+        {herdrChrome ? (
+          <HerdrTabBar
+            snapshot={snapshot}
+            activeSpace={activeSpace}
+            activeTabId={
+              selectedPane && selectedPane.workspace_id === activeSpace?.workspace_id
+                ? selectedPane.tab_id
+                : (activeSpace?.active_tab_id ?? null)
             }
-            aria-label="Selected pane actions"
-            {...selectedPaneMenuPress}
-          >
-            <span className="stage-title">{selectedPane ? paneTitle(selectedPane) : "herdr-web"}</span>
-            <span className="stage-sub mono">
-              {stageBreadcrumb(snapshot, selectedPane, loadState, selectedRuntime?.canConnect ?? false)}
-            </span>
-          </div>
-          {splitSupported && selectedPane && !isCompactLayout ? (
-            <>
-              <button
-                className="icon-btn"
-                type="button"
-                aria-label="Split right"
-                title="Split right"
-                disabled={busy}
-                onClick={(event) => {
-                  focusOverlayTrigger(event.currentTarget);
-                  if (selectedRuntime) {
-                    setLaunchTarget({
-                      mode: "split",
-                      pane: selectedPane,
-                      direction: "right",
-                      bridgeId: selectedRuntime.id,
-                    });
-                  }
-                }}
-              >
-                <SplitSquareHorizontal size={18} />
-              </button>
-              <button
-                className="icon-btn"
-                type="button"
-                aria-label="Split down"
-                title="Split down"
-                disabled={busy}
-                onClick={(event) => {
-                  focusOverlayTrigger(event.currentTarget);
-                  if (selectedRuntime) {
-                    setLaunchTarget({
-                      mode: "split",
-                      pane: selectedPane,
-                      direction: "down",
-                      bridgeId: selectedRuntime.id,
-                    });
-                  }
-                }}
-              >
-                <SplitSquareVertical size={18} />
-              </button>
-            </>
-          ) : null}
-          {selectedPane && notesEnabled ? (
-            <button
-              className="icon-btn notes-button"
-              type="button"
-              aria-label="Notes"
-              title="Notes"
-              data-active={notesPanelOpen ? "true" : "false"}
-              data-has-notes={selectedPaneNotes.length > 0 ? "true" : "false"}
-              onClick={openNotesPanel}
-            >
-              <StickyNote size={18} />
-            </button>
-          ) : null}
-          {selectedPane && selectedRuntime && selectedPanePinsSupported ? (
-            <button
-              className="icon-btn stage-pin-button"
-              type="button"
-              aria-label={selectedPanePinTitle}
-              title={selectedPanePinTitle}
-              aria-pressed={selectedPanePinned}
-              data-on={selectedPanePinned}
-              onClick={() =>
-                void toggleAgentPin(selectedRuntime.id, selectedPane.pane_id, selectedPanePinned)
-              }
-            >
-              <Pin size={16} />
-            </button>
-          ) : null}
-          {selectedPane ? (
+            sidebarOpen={sidebarOpen}
+            onToggleSidebar={() => setSidebarOpen((open) => !open)}
+            onSelectTab={(tabId) => selectedRuntime && selectTab(selectedRuntime.id, tabId)}
+            onCloseTab={(tab, label) =>
+              selectedRuntime &&
+              setDialog({ mode: "close", kind: "tab", bridgeId: selectedRuntime.id, id: tab.tab_id, label, linkedWorkspaceLabels: [] })
+            }
+            onCreateTab={(workspaceId) =>
+              selectedRuntime &&
+              setLaunchTarget({ mode: "tab", workspaceId, bridgeId: selectedRuntime.id })
+            }
+            onMenu={(tab, label, x, y) =>
+              selectedRuntime &&
+              setMenu({ kind: "tab", bridgeId: selectedRuntime.id, id: tab.tab_id, label, x, y, clearable: tab.can_clear_name })
+            }
+          />
+        ) : (
+          <TabBar
+            snapshot={snapshot}
+            activeSpace={activeSpace}
+            selectedPane={selectedPane}
+            onSelectTab={(tabId) => selectedRuntime && selectTab(selectedRuntime.id, tabId)}
+            onCreateTab={(workspaceId) =>
+              selectedRuntime &&
+              setLaunchTarget({ mode: "tab", workspaceId, bridgeId: selectedRuntime.id })
+            }
+            onMenu={(kind, id, label, x, y, clearable) =>
+              selectedRuntime &&
+              setMenu({ kind, bridgeId: selectedRuntime.id, id, label, x, y, clearable })
+            }
+          />
+        )}
+        {herdrChrome ? null : (
+          <header className="stage-bar">
             <button
               className="icon-btn"
               type="button"
-              aria-label="Refit terminal"
-              title="Refit terminal"
-              onClick={() => setRefitToken((token) => token + 1)}
+              aria-label={isCompactLayout ? "Back to switcher" : "Toggle sidebar"}
+              title={isCompactLayout ? "Back" : "Toggle sidebar"}
+              onClick={() => (isCompactLayout ? closeMobileDetail() : setSidebarOpen((open) => !open))}
             >
-              <RefreshCw size={18} />
+              {isCompactLayout ? <ChevronLeft size={20} /> : <PanelLeft size={18} />}
             </button>
-          ) : null}
-          {selectedPane ? <StatusBadge status={selectedPane.agent_status} /> : null}
-        </header>
+            <div
+              className="stage-id"
+              role="button"
+              tabIndex={0}
+              aria-haspopup="menu"
+              aria-expanded={
+                menu?.kind === "pane" &&
+                menu.bridgeId === selectedRuntime?.id &&
+                menu.id === selectedPane?.pane_id
+                  ? "true"
+                  : "false"
+              }
+              aria-label="Selected pane actions"
+              {...selectedPaneMenuPress}
+            >
+              <span className="stage-title">{selectedPane ? paneTitle(selectedPane) : "herdr-web"}</span>
+              <span className="stage-sub mono">
+                {stageBreadcrumb(snapshot, selectedPane, loadState, selectedRuntime?.canConnect ?? false)}
+              </span>
+            </div>
+            {splitSupported && selectedPane && !isCompactLayout ? (
+              <>
+                <button
+                  className="icon-btn"
+                  type="button"
+                  aria-label="Split right"
+                  title="Split right"
+                  disabled={busy}
+                  onClick={(event) => {
+                    focusOverlayTrigger(event.currentTarget);
+                    if (selectedRuntime) {
+                      setLaunchTarget({
+                        mode: "split",
+                        pane: selectedPane,
+                        direction: "right",
+                        bridgeId: selectedRuntime.id,
+                      });
+                    }
+                  }}
+                >
+                  <SplitSquareHorizontal size={18} />
+                </button>
+                <button
+                  className="icon-btn"
+                  type="button"
+                  aria-label="Split down"
+                  title="Split down"
+                  disabled={busy}
+                  onClick={(event) => {
+                    focusOverlayTrigger(event.currentTarget);
+                    if (selectedRuntime) {
+                      setLaunchTarget({
+                        mode: "split",
+                        pane: selectedPane,
+                        direction: "down",
+                        bridgeId: selectedRuntime.id,
+                      });
+                    }
+                  }}
+                >
+                  <SplitSquareVertical size={18} />
+                </button>
+              </>
+            ) : null}
+            {selectedPane && notesEnabled ? (
+              <button
+                className="icon-btn notes-button"
+                type="button"
+                aria-label="Notes"
+                title="Notes"
+                data-active={notesPanelOpen ? "true" : "false"}
+                data-has-notes={selectedPaneNotes.length > 0 ? "true" : "false"}
+                onClick={openNotesPanel}
+              >
+                <StickyNote size={18} />
+              </button>
+            ) : null}
+            {selectedPane && selectedRuntime && selectedPanePinsSupported ? (
+              <button
+                className="icon-btn stage-pin-button"
+                type="button"
+                aria-label={selectedPanePinTitle}
+                title={selectedPanePinTitle}
+                aria-pressed={selectedPanePinned}
+                data-on={selectedPanePinned}
+                onClick={() =>
+                  void toggleAgentPin(selectedRuntime.id, selectedPane.pane_id, selectedPanePinned)
+                }
+              >
+                <Pin size={16} />
+              </button>
+            ) : null}
+            {selectedPane ? (
+              <button
+                className="icon-btn"
+                type="button"
+                aria-label="Refit terminal"
+                title="Refit terminal"
+                onClick={() => setRefitToken((token) => token + 1)}
+              >
+                <RefreshCw size={18} />
+              </button>
+            ) : null}
+            {selectedPane ? <StatusBadge status={selectedPane.agent_status} /> : null}
+          </header>
+        )}
         {showSplit && splitCells ? (
           <SplitGrid
             bridgeId={selectedRuntime?.id ?? ""}
+            renderHeader={herdrChrome ? renderPaneHeader : undefined}
             cells={splitCells}
             selectedPaneId={selectedPane?.pane_id ?? null}
             onSelectPane={(pane) => {
@@ -4233,42 +4322,26 @@ function AppContent({ commandDrafts }: { commandDrafts: ReturnType<typeof create
             wsUrl={selectedWsUrl}
           />
         ) : renderTerminal ? (
-          <TerminalView
-            bridgeId={selectedRuntime?.id ?? ""}
-            pane={selectedPane}
-            connectionKey={selectedRuntime?.connectionKey ?? "disconnected"}
-            resumeToken={selectedRuntime?.resumeToken ?? 0}
-            httpUrl={selectedHttpUrl}
-            wsUrl={selectedWsUrl}
-            autoFocus={!isTouchInput}
-            scrollSensitivity={isTouchInput ? 2 : 0.4}
-            mobileControls={isTouchInput}
-            desktopCommandComposer={desktopCommandComposer}
-            desktopCommandEnterNewline={desktopCommandEnterNewline}
-            cursorBlink={!isTouchInput && terminalCursorBlink}
-            terminalFontSizePx={terminalFontSizePx}
-            terminalScreenReaderText={terminalScreenReaderText}
-            autoRenameUploadConflicts={autoRenameUploadConflicts}
-            mobileControlsScalePercent={mobileControlsScalePercent}
-            mobileTapTarget={mobileTerminalTapTarget}
-            mobileLongPressBehavior={mobileLongPressBehavior}
-            mobileTouchSelectionEndpointTimeoutMs={mobileTouchSelectionEndpointTimeoutMs}
-            mobileCommandExpandingInput={mobileCommandExpandingInput}
-            mobileCommandEnterNewline={mobileCommandEnterNewline}
-            mobileCommandFocusAfterSubmit={mobileCommandFocusAfterSubmit}
-            terminalInputTransport={terminalInputTransport}
-            terminalInputBatchDelayMs={terminalInputBatchDelayMs}
-            terminalOutputCoalesceMs={terminalOutputCoalesceMs}
-            refitToken={refitToken}
-            focusToken={terminalFocusToken}
-            accessibilityLabel={
-              selectedPane ? `Selected pane terminal: ${paneTitle(selectedPane)}` : "Terminal"
-            }
-            selected={Boolean(selectedPane)}
-          />
+          herdrChrome && selectedPane ? (
+            <div className="h-work">
+              <div className="h-card" data-selected="true">
+                {renderPaneHeader(selectedPane)}
+                {singleTerminal}
+              </div>
+            </div>
+          ) : (
+            singleTerminal
+          )
         ) : (
           <div className="terminal-stage" aria-hidden="true" />
         )}
+        {herdrChrome ? (
+          <HerdrStatusBar
+            snapshot={snapshot}
+            hostLabel={selectedRuntime?.mode === "configured" ? selectedRuntime.label : "This computer"}
+            connected={Boolean(selectedRuntime?.canConnect) && loadState === "ready"}
+          />
+        ) : null}
       </section>
 
       {notesPanelOpen && notesEnabled ? (
@@ -5961,6 +6034,7 @@ function hasOpenModal() {
 
 function SplitGrid({
   bridgeId,
+  renderHeader,
   cells,
   selectedPaneId,
   onSelectPane,
@@ -5989,6 +6063,7 @@ function SplitGrid({
   wsUrl,
 }: {
   bridgeId: string;
+  renderHeader?: (pane: PaneInfo) => ReactNode;
   cells: { pane: PaneInfo; style: CSSProperties }[];
   selectedPaneId: string | null;
   onSelectPane: (pane: PaneInfo) => void;
@@ -6017,10 +6092,43 @@ function SplitGrid({
   wsUrl: (path: string, query?: URLSearchParams) => string;
 }) {
   return (
-    <div className="pane-grid" aria-label="Split panes">
+    <div className="pane-grid" aria-label="Split panes" data-cards={renderHeader ? "true" : undefined}>
       {cells.map(({ pane, style }, index) => {
         const selected = pane.pane_id === selectedPaneId;
         const accessibilityLabel = `Pane ${index + 1} of ${cells.length} terminal: ${paneTitle(pane)}`;
+        const terminal = (
+          <TerminalView
+            bridgeId={bridgeId}
+            pane={pane}
+            connectionKey={connectionKey}
+            resumeToken={resumeToken}
+            httpUrl={httpUrl}
+            wsUrl={wsUrl}
+            autoFocus={selected && !touchInput}
+            scrollSensitivity={touchInput ? 2 : 0.4}
+            mobileControls={selected && touchInput}
+            desktopCommandComposer={selected && !touchInput && desktopCommandComposer}
+            desktopCommandEnterNewline={desktopCommandEnterNewline}
+            cursorBlink={!touchInput && terminalCursorBlink}
+            terminalFontSizePx={terminalFontSizePx}
+            terminalScreenReaderText={terminalScreenReaderText}
+            autoRenameUploadConflicts={autoRenameUploadConflicts}
+            mobileControlsScalePercent={mobileControlsScalePercent}
+            mobileTapTarget={mobileTapTarget}
+            mobileLongPressBehavior={mobileLongPressBehavior}
+            mobileTouchSelectionEndpointTimeoutMs={mobileTouchSelectionEndpointTimeoutMs}
+            mobileCommandExpandingInput={mobileCommandExpandingInput}
+            mobileCommandEnterNewline={mobileCommandEnterNewline}
+            mobileCommandFocusAfterSubmit={mobileCommandFocusAfterSubmit}
+            terminalInputTransport={terminalInputTransport}
+            terminalInputBatchDelayMs={terminalInputBatchDelayMs}
+            terminalOutputCoalesceMs={terminalOutputCoalesceMs}
+            refitToken={selected ? refitToken : 0}
+            focusToken={selected ? focusToken : 0}
+            accessibilityLabel={accessibilityLabel}
+            selected={selected}
+          />
+        );
         return (
           <div
             key={pane.pane_id}
@@ -6029,37 +6137,14 @@ function SplitGrid({
             style={style}
             onPointerDown={() => onSelectPane(pane)}
           >
-            <TerminalView
-              bridgeId={bridgeId}
-              pane={pane}
-              connectionKey={connectionKey}
-              resumeToken={resumeToken}
-              httpUrl={httpUrl}
-              wsUrl={wsUrl}
-              autoFocus={selected && !touchInput}
-              scrollSensitivity={touchInput ? 2 : 0.4}
-              mobileControls={selected && touchInput}
-              desktopCommandComposer={selected && !touchInput && desktopCommandComposer}
-              desktopCommandEnterNewline={desktopCommandEnterNewline}
-              cursorBlink={!touchInput && terminalCursorBlink}
-              terminalFontSizePx={terminalFontSizePx}
-              terminalScreenReaderText={terminalScreenReaderText}
-              autoRenameUploadConflicts={autoRenameUploadConflicts}
-              mobileControlsScalePercent={mobileControlsScalePercent}
-              mobileTapTarget={mobileTapTarget}
-              mobileLongPressBehavior={mobileLongPressBehavior}
-              mobileTouchSelectionEndpointTimeoutMs={mobileTouchSelectionEndpointTimeoutMs}
-              mobileCommandExpandingInput={mobileCommandExpandingInput}
-              mobileCommandEnterNewline={mobileCommandEnterNewline}
-              mobileCommandFocusAfterSubmit={mobileCommandFocusAfterSubmit}
-              terminalInputTransport={terminalInputTransport}
-              terminalInputBatchDelayMs={terminalInputBatchDelayMs}
-              terminalOutputCoalesceMs={terminalOutputCoalesceMs}
-              refitToken={selected ? refitToken : 0}
-              focusToken={selected ? focusToken : 0}
-              accessibilityLabel={accessibilityLabel}
-              selected={selected}
-            />
+            {renderHeader ? (
+              <div className="h-card" data-selected={selected}>
+                {renderHeader(pane)}
+                {terminal}
+              </div>
+            ) : (
+              terminal
+            )}
           </div>
         );
       })}

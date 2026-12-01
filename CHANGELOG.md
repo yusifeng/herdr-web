@@ -7,6 +7,10 @@
 - A sidebar laid out like the Herdr app: Spaces as colored letter tiles, then Agents grouped by
   Blocked, Done, Working and Idle with each agent's space, task title and time since its last status
   change. `?sidebar=classic` brings back the original sidebar.
+- The rest of the desktop window follows the Herdr app's main layout too: a 42px tab bar with each
+  tab's agent icon and status, panes as framed cards with a 30px header (program, folder, status,
+  split and close on hover), and a status bar with the host and agent count. Sizes, colors and icons
+  come from the Herdr app's own layout and mods (Apache-2.0). Phones keep the original layout.
 - A page can set the terminal palette through `window.__HW_TERM_THEME__`, loaded before the app.
 
 ### Fixed
