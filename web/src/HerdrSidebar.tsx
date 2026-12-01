@@ -96,7 +96,7 @@ export function spaceInitial(label: string) {
 
 export function spaceColorIndex(workspace: WorkspaceInfo) {
   let hash = 0;
-  for (const ch of workspace.label || workspace.workspace_id) {
+  for (const ch of workspace.workspace_id) {
     hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
   }
   return hash % SPACE_COLORS;

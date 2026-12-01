@@ -33,6 +33,8 @@ describe("programName", () => {
     expect(programName(pane({ agent: "claude" }))).toBe("Claude Code");
     expect(programName(pane({ agent: "codex" }))).toBe("Codex");
     expect(programName(pane({ title: "vim notes.md" }))).toBe("vim notes.md");
+    expect(programName(pane({ title: "user@sandbox: /workspace/loopyard" }))).toBe("Terminal");
+    expect(programName(pane({}))).toBe("Terminal");
   });
 });
 
@@ -40,6 +42,6 @@ describe("tabDisplayName", () => {
   it("keeps a name someone gave the tab and replaces an automatic number with the program", () => {
     expect(tabDisplayName(tab("review"), [pane({ agent: "claude" })])).toBe("review");
     expect(tabDisplayName(tab("1"), [pane({ agent: "claude" })])).toBe("Claude Code");
-    expect(tabDisplayName(tab("2"), [])).toBe("2");
+    expect(tabDisplayName(tab("2"), [])).toBe("Terminal");
   });
 });

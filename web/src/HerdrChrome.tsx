@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import { AgentIcon, agentIconKind } from "./AgentIcon";
-import { paneTitle } from "./state";
 import type { AgentStatus, PaneInfo, Snapshot, TabInfo, WorkspaceInfo } from "./types";
 
 const svgProps = {
@@ -57,6 +56,14 @@ function SplitDownGlyph() {
   );
 }
 
+export function TerminalGlyph({ size = 14 }: { size?: number }) {
+  return (
+    <svg {...svgProps} width={size} height={size} viewBox="0 0 24 24" strokeWidth={1.8}>
+      <path d="m5 7 5 5-5 5M12 17h7" />
+    </svg>
+  );
+}
+
 export function CloseGlyph({ size = 12 }: { size?: number }) {
   return (
     <svg {...svgProps} width={size} height={size} viewBox="0 0 16 16" strokeWidth={1.3}>
@@ -107,8 +114,11 @@ export function programName(pane: PaneInfo | undefined) {
   if (kind) {
     return names[kind] ?? pane.display_agent ?? pane.agent ?? "";
   }
-  return pane.title || pane.terminal_title_stripped || paneTitle(pane);
+  const title = pane.title || pane.terminal_title_stripped || "";
+  return title && !SHELL_PROMPT_TITLE.test(title) ? title : "Terminal";
 }
+
+const SHELL_PROMPT_TITLE = /^[^@\s]+@[^:\s]+:/;
 
 export function tabDisplayName(tab: TabInfo, panes: readonly PaneInfo[]) {
   const label = tab.label.trim();
@@ -117,16 +127,16 @@ export function tabDisplayName(tab: TabInfo, panes: readonly PaneInfo[]) {
   }
   const program = panes.find((p) => p.tab_id === tab.tab_id && agentIconKind(p)) ??
     panes.find((p) => p.tab_id === tab.tab_id);
-  return programName(program) || label || "Terminal";
+  return programName(program) || "Terminal";
 }
 
 function PaneIcon({ pane }: { pane: PaneInfo | undefined }) {
   const kind = pane ? agentIconKind(pane) : null;
-  return kind ? (
+  return (
     <span className="h-icon">
-      <AgentIcon kind={kind} />
+      {kind ? <AgentIcon kind={kind} /> : <TerminalGlyph />}
     </span>
-  ) : null;
+  );
 }
 
 export function HerdrTabBar({
