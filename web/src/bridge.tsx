@@ -939,7 +939,7 @@ export function buildHttpUrl(
   const normalizedPath = normalizeEndpointPath(path);
   const suffix = query && query.toString() ? `?${query.toString()}` : "";
   if (!baseUrl) {
-    return `${normalizedPath}${suffix}`;
+    return `${servedDirectory()}${normalizedPath.slice(1)}${suffix}`;
   }
   const url = bridgeEndpointUrl(baseUrl, normalizedPath);
   if (query) {
@@ -959,7 +959,7 @@ export function buildWsUrl(
     const location = globalThis.location;
     const protocol = location?.protocol === "https:" ? "wss:" : "ws:";
     const host = location?.host || "localhost";
-    return `${protocol}//${host}${normalizedPath}${suffix}`;
+    return `${protocol}//${host}${servedDirectory()}${normalizedPath.slice(1)}${suffix}`;
   }
   const url = bridgeEndpointUrl(baseUrl, normalizedPath);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
@@ -995,6 +995,13 @@ export function removeNoteDraftsForBridgeConnection(bridgeId: BridgeId, connecti
   } catch {
     // Draft cleanup is best-effort; stale keys are isolated by connection key.
   }
+}
+
+// The app can be served from the bridge root or from a directory such as
+// /w/<name>/ behind a console; relative paths keep both working.
+function servedDirectory() {
+  const pathname = globalThis.location?.pathname ?? "/";
+  return pathname.endsWith("/") ? pathname : `${pathname}/`;
 }
 
 function normalizeEndpointPath(path: string) {

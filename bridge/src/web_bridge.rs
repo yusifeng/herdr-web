@@ -16,6 +16,7 @@ use axum::http::header::{
     ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN,
     ACCESS_CONTROL_MAX_AGE, ACCESS_CONTROL_REQUEST_HEADERS, CACHE_CONTROL, HOST, ORIGIN, VARY,
 };
+use tower_http::validate_request::ValidateRequestHeaderLayer;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -105,6 +106,7 @@ struct BridgeOptions {
     allowed_hosts: Vec<String>,
     allowed_origins: Vec<String>,
     allowed_connect_sources: Vec<String>,
+    credential: Option<String>,
 }
 
 #[derive(Clone)]
@@ -860,6 +862,7 @@ fn parse_options(args: &[String]) -> Result<Option<BridgeOptions>, String> {
     let mut allowed_origins = Vec::new();
     let mut allowed_connect_sources = Vec::new();
     let mut explicit_session = None;
+    let mut credential: Option<String> = None;
     let mut index = 0;
 
     while index < args.len() {
@@ -934,7 +937,28 @@ fn parse_options(args: &[String]) -> Result<Option<BridgeOptions>, String> {
                 allowed_connect_sources.extend(connect_sources_for_origin(value)?);
                 index += 2;
             }
+            "--credential" => {
+                let Some(value) = args.get(index + 1) else {
+                    return Err("missing value for --credential".into());
+                };
+                if !value.contains(':') {
+                    return Err("--credential must be in user:password format".into());
+                }
+                credential = Some(value.clone());
+                index += 2;
+            }
             arg => return Err(format!("unknown herdr-web option: {arg}")),
+        }
+    }
+
+    if credential.is_none() {
+        if let Ok(val) = env::var("HERDR_CREDENTIAL") {
+            if !val.is_empty() {
+                if !val.contains(':') {
+                    return Err("HERDR_CREDENTIAL must be in user:password format".into());
+                }
+                credential = Some(val);
+            }
         }
     }
 
@@ -954,6 +978,7 @@ fn parse_options(args: &[String]) -> Result<Option<BridgeOptions>, String> {
         allowed_hosts,
         allowed_origins,
         allowed_connect_sources,
+        credential,
     }))
 }
 
@@ -964,7 +989,7 @@ fn print_help() {
 fn help_text() -> &'static str {
     "herdr-web-bridge\n\
 \n\
-Usage: herdr-web-bridge [--session NAME] [--host HOST] [--port PORT] [--static-dir DIR] [--upload-dir DIR] [--launcher-presets PATH] [--allow-origin ORIGIN] [--allow-host HOSTNAME] [--allow-connect-origin ORIGIN]\n\
+Usage: herdr-web-bridge [--session NAME] [--host HOST] [--port PORT] [--static-dir DIR] [--upload-dir DIR] [--launcher-presets PATH] [--allow-origin ORIGIN] [--allow-host HOSTNAME] [--allow-connect-origin ORIGIN] [--credential USER:PASSWORD]\n\
 \n\
 Runs the local HTTP/WebSocket bridge for herdr-web.\n\
 Defaults to the active Herdr daemon sockets and 127.0.0.1:8787.\n\
@@ -973,16 +998,34 @@ Use --host 0.0.0.0 to listen on non-loopback interfaces.\n\
 Use --allow-origin http://localhost for bundled Android app access.\n\
 Use --allow-host HOSTNAME to accept that exact DNS hostname in Host headers.\n\
 Use --allow-connect-origin ORIGIN to let the served web app connect to another bridge origin.\n\
+Use --credential USER:PASSWORD (or HERDR_CREDENTIAL) to require HTTP Basic auth on every request, including WebSocket upgrades.\n\
 Use --launcher-presets PATH or HERDR_WEB_LAUNCHER_PRESETS to load custom launch presets.\n\
 Uploads default to HERDR_WEB_UPLOAD_DIR, XDG_DATA_HOME/herdr-web/uploads, or ~/.local/share/herdr-web/uploads."
 }
 
 async fn run_server(options: BridgeOptions) -> io::Result<()> {
+    let (credential_user, credential_password) = match options.credential.as_deref() {
+        Some(c) => match c.split_once(':') {
+            Some((u, p)) => (u.to_string(), p.to_string()),
+            None => {
+                return Err(io::Error::new(
+                    ErrorKind::InvalidInput,
+                    "credential must be in user:password format",
+                ));
+            }
+        },
+        None => {
+            return Err(io::Error::new(
+                ErrorKind::InvalidInput,
+                "refusing to start without a credential: pass --credential user:password or set HERDR_CREDENTIAL",
+            ));
+        }
+    };
     if !is_loopback_bind_host(&options.host) {
-        warn!(
+        info!(
             host = %options.host,
             port = options.port,
-            "herdr-web-bridge has no browser authentication yet; bind only on trusted networks"
+            "basic auth enabled; bridge listens on a public interface"
         );
     }
     ensure_upload_dir(&options.upload_dir)?;
@@ -1127,6 +1170,10 @@ async fn run_server(options: BridgeOptions) -> io::Result<()> {
             add_security_headers,
         ))
         .layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES))
+        .layer(ValidateRequestHeaderLayer::basic(
+            &credential_user,
+            &credential_password,
+        ))
         .with_state(state);
     let bind = format!("{}:{}", options.host, options.port);
     let listener = tokio::net::TcpListener::bind(&bind).await?;
@@ -1144,7 +1191,7 @@ async fn add_security_headers(
     let headers = response.headers_mut();
     headers.insert(
         HeaderName::from_static("x-frame-options"),
-        HeaderValue::from_static("DENY"),
+        HeaderValue::from_static("SAMEORIGIN"),
     );
     headers.insert(
         HeaderName::from_static("content-security-policy"),
@@ -1577,7 +1624,7 @@ fn content_security_policy(policy: &RequestPolicy) -> HeaderValue {
         "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src {}; \
          img-src 'self' data: blob:; \
          style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'none'; \
-         frame-ancestors 'none'",
+         frame-ancestors 'self'",
         connect_src.join(" ")
     );
     HeaderValue::from_str(&value).expect("connect-src sources are validated origins")
@@ -6316,7 +6363,7 @@ mod tests {
 
         assert!(value.contains("connect-src 'self' data: http://srv:8787 ws://srv:8787;"));
         assert!(value.contains("img-src 'self' data: blob:;"));
-        assert!(value.contains("frame-ancestors 'none'"));
+        assert!(value.contains("frame-ancestors 'self'"));
     }
 
     #[test]
