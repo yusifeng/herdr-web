@@ -1543,16 +1543,16 @@ fn host_authority_allowed(authority: &str, policy: &RequestPolicy) -> bool {
         return true;
     }
 
-    if !authority_port_matches(authority, policy.bind_port) {
-        return false;
-    }
-
     if policy
         .allowed_hosts
         .iter()
-        .any(|allowed| host.eq_ignore_ascii_case(allowed))
+        .any(|allowed| allowed_host_matches(allowed, host))
     {
         return true;
+    }
+
+    if !authority_port_matches(authority, policy.bind_port) {
+        return false;
     }
 
     if is_unspecified_bind_host(&policy.bind_host) {
@@ -1560,6 +1560,15 @@ fn host_authority_allowed(authority: &str, policy: &RequestPolicy) -> bool {
     }
 
     host.eq_ignore_ascii_case(&policy.bind_host)
+}
+
+fn allowed_host_matches(allowed: &str, host: &str) -> bool {
+    if let Some(suffix) = allowed.strip_prefix("*.") {
+        let host = host.to_ascii_lowercase();
+        let suffix = suffix.to_ascii_lowercase();
+        return host.ends_with(&format!(".{suffix}")) && host.len() > suffix.len() + 1;
+    }
+    allowed.eq_ignore_ascii_case(host)
 }
 
 fn request_origin_allowed(headers: &HeaderMap, policy: &RequestPolicy) -> bool {
@@ -1637,6 +1646,12 @@ fn normalize_allowed_host(host: &str) -> Result<String, String> {
     }
     if host.contains(':') || host.contains('/') || host.contains('\\') {
         return Err("allowed host must be a hostname without scheme, port, or path".into());
+    }
+    if let Some(suffix) = host.strip_prefix("*.") {
+        if !is_valid_dns_hostname(suffix) {
+            return Err("allowed host wildcard suffix is not a valid hostname".into());
+        }
+        return Ok(format!("*.{}", suffix.to_ascii_lowercase()));
     }
     if !is_valid_dns_hostname(host) {
         return Err("allowed host is not a valid hostname".into());
