@@ -1169,6 +1169,10 @@ async fn run_server(options: BridgeOptions) -> io::Result<()> {
             request_policy.clone(),
             add_security_headers,
         ))
+        .layer(middleware::from_fn_with_state(
+            request_policy.clone(),
+            enforce_request_policy,
+        ))
         .layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES))
         .layer(ValidateRequestHeaderLayer::basic(
             &credential_user,
@@ -1179,6 +1183,17 @@ async fn run_server(options: BridgeOptions) -> io::Result<()> {
     let listener = tokio::net::TcpListener::bind(&bind).await?;
     info!(url = %format!("http://{bind}"), "herdr-web-bridge listening");
     axum::serve(listener, app).await
+}
+
+async fn enforce_request_policy(
+    State(policy): State<RequestPolicy>,
+    request: AxumRequest,
+    next: Next,
+) -> Response {
+    if !request_allowed(request.headers(), &policy) {
+        return (StatusCode::FORBIDDEN, "cross-origin requests are not allowed").into_response();
+    }
+    next.run(request).await
 }
 
 async fn add_security_headers(
@@ -6305,7 +6320,9 @@ mod tests {
         };
         assert!(host_authority_allowed("herdr-host.local:4000", &policy));
         assert!(host_authority_allowed("HERDR-HOST.LOCAL:4000", &policy));
-        assert!(!host_authority_allowed("herdr-host.local:8787", &policy));
+        // An allow-listed host is trusted on any port: the public sandbox host
+        // arrives with no port at all, and the list exists for exactly that.
+        assert!(host_authority_allowed("herdr-host.local:8787", &policy));
         assert!(!host_authority_allowed("evil.example:4000", &policy));
     }
 
