@@ -233,7 +233,7 @@ export function HerdrSidebar({
   return (
     <div className="hs">
       <header className="hs-head">
-        <img className="hs-logo" src="/herdr-logo.svg" alt="" aria-hidden="true" />
+        <img className="hs-logo" src="./herdr-logo.svg" alt="" aria-hidden="true" />
         <span className="hs-brand">Herdr</span>
         <button className="hs-icon" type="button" aria-label="Hide sidebar" title="Hide sidebar" onClick={onToggleSidebar}>
           <SidebarGlyph />
